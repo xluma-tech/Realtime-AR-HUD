@@ -1,0 +1,12 @@
+opencv-python
+numpy
+pillow
+mediapipe
+pygame
+PyOpenGL
+PyOpenGL_accelerate
+trimesh
+pygltflib
+pywavefront
+pillow
+scipy

@@ -1,0 +1,187 @@
+╔══════════════════════════════════════════════════════════════════════════╗
+║                    JARVIS AR - HAND GESTURE GUIDE                        ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  1. 👆 POINT GESTURE - Select & Delete                                   │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Hand Position:                                                         │
+│   ┌─────────┐                                                           │
+│   │    ☝️    │  ← Index finger extended                                 │
+│   │   ✊✊✊   │  ← Other fingers closed                                  │
+│   └─────────┘                                                           │
+│                                                                          │
+│   Actions:                                                               │
+│   • Point at objects to select them                                     │
+│   • Point at recycle bin (bottom-right) to delete current model         │
+│   • Move hand to navigate                                               │
+│                                                                          │
+│   Use Case: Precision selection and deletion                            │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  2. 🤏 PINCH GESTURE - Zoom In/Out                                       │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Hand Position:                                                         │
+│   ┌─────────┐                                                           │
+│   │   👌     │  ← Thumb and index finger touching                       │
+│   │  ✊✊✊    │  ← Other fingers relaxed                                 │
+│   └─────────┘                                                           │
+│                                                                          │
+│   Actions:                                                               │
+│   • Pinch and hold to activate zoom                                     │
+│   • Move fingers apart = Zoom OUT (model gets smaller)                  │
+│   • Move fingers together = Zoom IN (model gets larger)                 │
+│                                                                          │
+│   Use Case: Scale/zoom the 3D model                                     │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  3. ✊ GRAB GESTURE - Rotate Model                                       │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Hand Position:                                                         │
+│   ┌─────────┐                                                           │
+│   │    ✊    │  ← All fingers closed into fist                          │
+│   │         │                                                           │
+│   └─────────┘                                                           │
+│                                                                          │
+│   Actions:                                                               │
+│   • Close fist to activate rotation                                     │
+│   • Model automatically rotates while fist is held                      │
+│   • Release fist to stop rotation                                       │
+│                                                                          │
+│   Use Case: Rotate model to view from different angles                  │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  4. ✋ OPEN PALM GESTURE - Reset View                                    │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Hand Position:                                                         │
+│   ┌─────────┐                                                           │
+│   │   🖐️    │  ← All five fingers extended                             │
+│   │         │  ← Palm facing camera                                     │
+│   └─────────┘                                                           │
+│                                                                          │
+│   Actions:                                                               │
+│   • Resets model position to center (0, 0, -5)                          │
+│   • Resets rotation to default (0, 0, 0)                                │
+│   • Resets scale to 1.0                                                 │
+│                                                                          │
+│   Use Case: Reset view when model is off-screen or rotated awkwardly    │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  5. 👉 MOVE GESTURE - Position Model                                     │
+├──────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   Hand Position:                                                         │
+│   ┌─────────┐                                                           │
+│   │   ✋     │  ← Any hand position not matching above gestures         │
+│   │         │                                                           │
+│   └─────────┘                                                           │
+│                                                                          │
+│   Actions:                                                               │
+│   • Move hand left/right → Model moves left/right                       │
+│   • Move hand up/down → Model moves up/down                             │
+│   • Model follows hand movement smoothly                                │
+│                                                                          │
+│   Use Case: Position model anywhere in 3D space                         │
+│                                                                          │
+└──────────────────────────────────────────────────────────────────────────┘
+
+╔══════════════════════════════════════════════════════════════════════════╗
+║                         KEYBOARD SHORTCUTS                               ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│  Key         │  Action                                                   │
+├──────────────┼───────────────────────────────────────────────────────────┤
+│  SPACE       │  Open file dialog to load 3D/2D file                      │
+│  TAB         │  Switch between loaded models                             │
+│  F           │  Toggle fullscreen mode                                   │
+│  ESC         │  Exit application                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+
+╔══════════════════════════════════════════════════════════════════════════╗
+║                         TIPS FOR BEST RESULTS                            ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+📍 POSITIONING
+   • Stay 1-2 feet from camera
+   • Keep hand centered in frame
+   • Use good lighting (face a window or lamp)
+
+🎯 GESTURE RECOGNITION
+   • Make clear, distinct gestures
+   • Hold gestures for 1-2 seconds
+   • Move hand slowly for better tracking
+   • Avoid quick, jerky movements
+
+💡 LIGHTING
+   • Bright, even lighting works best
+   • Avoid backlighting (light behind you)
+   • Plain backgrounds are better than busy ones
+
+🎨 MODEL MANIPULATION
+   • Start with MOVE to position
+   • Use PINCH to adjust size
+   • Use GRAB to rotate and view
+   • Use OPEN PALM to reset if lost
+
+🗑️ RECYCLE BIN
+   • Located in bottom-right corner
+   • Turns RED when you hover over it
+   • Use POINT gesture to delete
+   • Files moved to bin/ folder (not permanently deleted)
+
+╔══════════════════════════════════════════════════════════════════════════╗
+║                         WORKFLOW EXAMPLE                                 ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+1. Press SPACE → Load your 3D model
+2. Use MOVE gesture → Position model in center
+3. Use PINCH gesture → Adjust size to your liking
+4. Use GRAB gesture → Rotate to view all angles
+5. Use OPEN PALM → Reset if needed
+6. Use POINT at bin → Delete when done
+7. Press TAB → Switch to next model
+
+╔══════════════════════════════════════════════════════════════════════════╗
+║                         TROUBLESHOOTING                                  ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+❌ Gestures not detected?
+   → Improve lighting
+   → Keep hand in frame
+   → Make clearer gestures
+   → Check camera is working
+
+❌ Model moving erratically?
+   → Move hand slower
+   → Improve lighting
+   → Keep hand steady
+   → Reduce background clutter
+
+❌ Camera not working?
+   → Close other apps using camera
+   → Check camera permissions
+   → Try different USB port
+   → Restart application
+
+╔══════════════════════════════════════════════════════════════════════════╗
+║                    HAVE FUN WITH JARVIS AR! 🤖                           ║
+╚══════════════════════════════════════════════════════════════════════════╝
+
+Think of yourself as Tony Stark working with Jarvis!
+Experiment with different models and gestures.
+The system is designed to be intuitive and fun to use.
+
+🚀 Ready to start? Run: setup_and_run.bat

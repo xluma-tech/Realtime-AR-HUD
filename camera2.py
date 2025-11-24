@@ -1,0 +1,837 @@
+import cv2
+import mediapipe as mp
+import pygame
+from pygame.locals import *
+from OpenGL.GL import *
+from OpenGL.GLU import *
+import numpy as np
+import trimesh
+import os
+import json
+from pathlib import Path
+import tempfile
+from tkinter import Tk, filedialog
+import math
+
+# ==========================================
+# CONFIGURATION
+# ==========================================
+WINDOW_WIDTH = 1280
+WINDOW_HEIGHT = 720
+CAP_WIDTH = 640
+CAP_HEIGHT = 480
+
+# Colors
+CYAN = (0, 1, 1)
+WHITE = (1, 1, 1)
+RED = (1, 0, 0)
+GREEN = (0, 1, 0)
+BLUE = (0, 0, 1)
+
+# Directories
+BIN_FOLDER = "bin"
+MODELS_FOLDER = "models"
+os.makedirs(BIN_FOLDER, exist_ok=True)
+os.makedirs(MODELS_FOLDER, exist_ok=True)
+
+# ==========================================
+# FILE CONVERTER
+# ==========================================
+class FileConverter:
+    """Converts various 3D/2D formats to GLB"""
+    
+    SUPPORTED_3D = ['.obj', '.stl', '.ply', '.dae', '.gltf', '.glb', '.fbx', '.3ds']
+    SUPPORTED_2D = ['.png', '.jpg', '.jpeg', '.bmp', '.svg']
+    
+    @staticmethod
+    def convert_to_glb(input_path):
+        """Convert any supported file to GLB format"""
+        ext = Path(input_path).suffix.lower()
+        output_path = Path(MODELS_FOLDER) / f"{Path(input_path).stem}.glb"
+        
+        try:
+            if ext in FileConverter.SUPPORTED_3D:
+                if ext == '.glb':
+                    # Already GLB, just copy
+                    import shutil
+                    shutil.copy(input_path, output_path)
+                else:
+                    # Load and convert to GLB
+                    mesh = trimesh.load(input_path, force='mesh')
+                    mesh.export(str(output_path), file_type='glb')
+                    
+            elif ext in FileConverter.SUPPORTED_2D:
+                # Convert 2D image to 3D plane with texture
+                mesh = FileConverter.image_to_3d_plane(input_path)
+                mesh.export(str(output_path), file_type='glb')
+            else:
+                print(f"Unsupported format: {ext}")
+                return None
+                
+            print(f"✓ Converted to: {output_path}")
+            return str(output_path)
+            
+        except Exception as e:
+            print(f"✗ Conversion failed: {e}")
+            return None
+    
+    @staticmethod
+    def image_to_3d_plane(image_path):
+        """Convert 2D image to textured 3D plane"""
+        from PIL import Image
+        
+        # Create a simple plane mesh
+        vertices = np.array([
+            [-1, -1, 0],
+            [1, -1, 0],
+            [1, 1, 0],
+            [-1, 1, 0]
+        ])
+        
+        faces = np.array([
+            [0, 1, 2],
+            [0, 2, 3]
+        ])
+        
+        # UV coordinates for texture mapping
+        uv = np.array([
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1]
+        ])
+        
+        mesh = trimesh.Trimesh(vertices=vertices, faces=faces)
+        
+        # Load and attach texture
+        img = Image.open(image_path)
+        material = trimesh.visual.material.SimpleMaterial(image=img)
+        mesh.visual = trimesh.visual.TextureVisuals(uv=uv, material=material)
+        
+        return mesh
+
+# ==========================================
+# MESH ANALYZER
+# ==========================================
+class MeshAnalyzer:
+    """Analyzes mesh structure and provides detailed info"""
+    
+    @staticmethod
+    def analyze(glb_path):
+        """Extract detailed mesh information"""
+        try:
+            mesh = trimesh.load(glb_path, force='mesh')
+            
+            info = {
+                'vertices': len(mesh.vertices),
+                'faces': len(mesh.faces),
+                'edges': len(mesh.edges),
+                'bounds': mesh.bounds.tolist(),
+                'center': mesh.centroid.tolist(),
+                'volume': float(mesh.volume) if mesh.is_volume else 0,
+                'area': float(mesh.area),
+                'is_watertight': mesh.is_watertight,
+                'is_convex': mesh.is_convex,
+            }
+            
+            return mesh, info
+        except Exception as e:
+            print(f"Analysis failed: {e}")
+            return None, None
+
+# ==========================================
+# HAND GESTURE DETECTOR
+# ==========================================
+class HandGestureDetector:
+    """Advanced hand gesture recognition"""
+    
+    def __init__(self):
+        self.mp_hands = mp.solutions.hands
+        self.hands = self.mp_hands.Hands(
+            static_image_mode=False,
+            max_num_hands=2,
+            min_detection_confidence=0.7,
+            min_tracking_confidence=0.5
+        )
+        self.mp_draw = mp.solutions.drawing_utils
+        self.results = None
+        
+    def find_hands(self, img):
+        img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        self.results = self.hands.process(img_rgb)
+        return self.results.multi_hand_landmarks
+    
+    def get_gesture(self, img_width, img_height):
+        """Detect various gestures with improved accuracy"""
+        if not self.results or not self.results.multi_hand_landmarks:
+            return None, {}
+        
+        hand_lms = self.results.multi_hand_landmarks[0]
+        landmarks = hand_lms.landmark
+        
+        # Get key points
+        thumb_tip = landmarks[4]
+        thumb_ip = landmarks[3]
+        index_tip = landmarks[8]
+        index_pip = landmarks[6]
+        index_mcp = landmarks[5]
+        middle_tip = landmarks[12]
+        middle_pip = landmarks[10]
+        ring_tip = landmarks[16]
+        ring_pip = landmarks[14]
+        pinky_tip = landmarks[20]
+        pinky_pip = landmarks[18]
+        wrist = landmarks[0]
+        palm_base = landmarks[9]
+        
+        # Convert to pixel coordinates
+        def to_pixel(lm):
+            return int(lm.x * img_width), int(lm.y * img_height)
+        
+        def distance(lm1, lm2):
+            p1 = to_pixel(lm1)
+            p2 = to_pixel(lm2)
+            return math.hypot(p1[0] - p2[0], p1[1] - p2[1])
+        
+        thumb_pos = to_pixel(thumb_tip)
+        index_pos = to_pixel(index_tip)
+        middle_pos = to_pixel(middle_tip)
+        palm_pos = to_pixel(palm_base)
+        wrist_pos = to_pixel(wrist)
+        
+        # Calculate distances
+        thumb_index_dist = distance(thumb_tip, index_tip)
+        
+        # Check if fingers are extended
+        def is_finger_extended(tip, pip):
+            return tip.y < pip.y - 0.02
+        
+        index_extended = is_finger_extended(index_tip, index_pip)
+        middle_extended = is_finger_extended(middle_tip, middle_pip)
+        ring_extended = is_finger_extended(ring_tip, ring_pip)
+        pinky_extended = is_finger_extended(pinky_tip, pinky_pip)
+        
+        # Gesture: PINCH (thumb + index close) - for ZOOM
+        if thumb_index_dist < 60:
+            center_x = (thumb_pos[0] + index_pos[0]) // 2
+            center_y = (thumb_pos[1] + index_pos[1]) // 2
+            # Scale based on distance (15-60 pixels)
+            scale_factor = max(0, (thumb_index_dist - 15) / 45.0)
+            return "PINCH", {"x": center_x, "y": center_y, "distance": thumb_index_dist, "scale": scale_factor}
+        
+        # Gesture: GRAB (fist - all fingers closed) - for ROTATE
+        all_fingers_closed = not any([index_extended, middle_extended, ring_extended, pinky_extended])
+        if all_fingers_closed:
+            return "GRAB", {"x": palm_pos[0], "y": palm_pos[1]}
+        
+        # Gesture: OPEN PALM (all fingers extended) - for RESET
+        all_fingers_extended = all([index_extended, middle_extended, ring_extended, pinky_extended])
+        if all_fingers_extended and thumb_index_dist > 100:
+            return "OPEN_PALM", {"x": palm_pos[0], "y": palm_pos[1]}
+        
+        # Gesture: POINT (only index extended) - for SELECT/DELETE
+        if index_extended and not middle_extended and not ring_extended:
+            return "POINT", {"x": index_pos[0], "y": index_pos[1]}
+        
+        # Default: MOVE (2-3 fingers extended)
+        return "MOVE", {"x": index_pos[0], "y": index_pos[1]}
+
+# ==========================================
+# 3D MODEL RENDERER
+# ==========================================
+class Model3D:
+    """Handles 3D model rendering"""
+    
+    def __init__(self, glb_path):
+        self.path = glb_path
+        self.mesh, self.info = MeshAnalyzer.analyze(glb_path)
+        self.position = [0, 0, -5]
+        self.rotation = [0, 0, 0]
+        self.scale = 1.0
+        self.display_list = None
+        
+        if self.mesh:
+            self.create_display_list()
+    
+    def create_display_list(self):
+        """Create OpenGL display list for efficient rendering"""
+        self.display_list = glGenLists(1)
+        glNewList(self.display_list, GL_COMPILE)
+        
+        # Normalize mesh to fit in view
+        bounds = self.mesh.bounds
+        size = np.max(bounds[1] - bounds[0])
+        self.scale_factor = 2.0 / size if size > 0 else 1.0
+        
+        # Center the mesh
+        center = (bounds[0] + bounds[1]) / 2
+        
+        # Enable lighting
+        glEnable(GL_LIGHTING)
+        glEnable(GL_LIGHT0)
+        glEnable(GL_COLOR_MATERIAL)
+        glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
+        
+        # Set light properties
+        glLightfv(GL_LIGHT0, GL_POSITION, [1, 1, 1, 0])
+        glLightfv(GL_LIGHT0, GL_AMBIENT, [0.3, 0.3, 0.3, 1])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.8, 0.8, 0.8, 1])
+        
+        # Draw solid faces with normals
+        glBegin(GL_TRIANGLES)
+        for face in self.mesh.faces:
+            # Get vertices
+            v0 = (self.mesh.vertices[face[0]] - center) * self.scale_factor
+            v1 = (self.mesh.vertices[face[1]] - center) * self.scale_factor
+            v2 = (self.mesh.vertices[face[2]] - center) * self.scale_factor
+            
+            # Calculate face normal
+            edge1 = v1 - v0
+            edge2 = v2 - v0
+            normal = np.cross(edge1, edge2)
+            norm = np.linalg.norm(normal)
+            if norm > 0:
+                normal = normal / norm
+            
+            # Set color based on normal (for variety)
+            color_val = abs(normal[2]) * 0.5 + 0.5
+            glColor3f(0.2 + color_val * 0.3, 0.6 + color_val * 0.2, 0.8 + color_val * 0.2)
+            
+            # Draw triangle with normal
+            glNormal3fv(normal)
+            glVertex3fv(v0)
+            glVertex3fv(v1)
+            glVertex3fv(v2)
+        glEnd()
+        
+        glDisable(GL_LIGHTING)
+        
+        # Draw wireframe overlay
+        glLineWidth(1.5)
+        glColor3f(0.0, 1.0, 1.0)
+        glBegin(GL_LINES)
+        for edge in self.mesh.edges_unique:
+            v0 = (self.mesh.vertices[edge[0]] - center) * self.scale_factor
+            v1 = (self.mesh.vertices[edge[1]] - center) * self.scale_factor
+            glVertex3fv(v0)
+            glVertex3fv(v1)
+        glEnd()
+        
+        glEndList()
+    
+    def render(self):
+        """Render the 3D model"""
+        if not self.display_list:
+            return
+        
+        glPushMatrix()
+        glTranslatef(*self.position)
+        glRotatef(self.rotation[0], 1, 0, 0)
+        glRotatef(self.rotation[1], 0, 1, 0)
+        glRotatef(self.rotation[2], 0, 0, 1)
+        glScalef(self.scale, self.scale, self.scale)
+        
+        glCallList(self.display_list)
+        
+        glPopMatrix()
+
+# ==========================================
+# UI ELEMENTS
+# ==========================================
+class RecycleBin:
+    """Recycle bin UI element"""
+    
+    def __init__(self, x, y, size=100):
+        self.x = x
+        self.y = y
+        self.size = size
+        self.hover = False
+        self.items = []
+    
+    def check_hover(self, mx, my):
+        """Check if mouse/hand is over bin"""
+        self.hover = (self.x <= mx <= self.x + self.size and 
+                     self.y <= my <= self.y + self.size)
+        return self.hover
+    
+    def add_item(self, item_path):
+        """Move item to bin"""
+        import shutil
+        bin_path = Path(BIN_FOLDER) / Path(item_path).name
+        shutil.move(item_path, bin_path)
+        self.items.append(str(bin_path))
+        print(f"🗑️ Moved to bin: {Path(item_path).name}")
+    
+    def render_2d(self):
+        """Render bin icon in 2D overlay"""
+        # Switch to 2D orthographic projection
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        glOrtho(0, WINDOW_WIDTH, WINDOW_HEIGHT, 0, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        
+        glDisable(GL_DEPTH_TEST)
+        
+        # Draw bin background with glow effect
+        if self.hover:
+            # Outer glow
+            glColor4f(1.0, 0.2, 0.2, 0.3)
+            glBegin(GL_QUADS)
+            glVertex2f(self.x - 5, self.y - 5)
+            glVertex2f(self.x + self.size + 5, self.y - 5)
+            glVertex2f(self.x + self.size + 5, self.y + self.size + 5)
+            glVertex2f(self.x - 5, self.y + self.size + 5)
+            glEnd()
+            color = (0.9, 0.1, 0.1)
+        else:
+            color = (0.2, 0.2, 0.2)
+        
+        # Main bin background
+        glColor3f(*color)
+        glBegin(GL_QUADS)
+        glVertex2f(self.x, self.y)
+        glVertex2f(self.x + self.size, self.y)
+        glVertex2f(self.x + self.size, self.y + self.size)
+        glVertex2f(self.x, self.y + self.size)
+        glEnd()
+        
+        # Draw border
+        glColor3f(0.0, 1.0, 1.0)
+        glLineWidth(2)
+        glBegin(GL_LINE_LOOP)
+        glVertex2f(self.x, self.y)
+        glVertex2f(self.x + self.size, self.y)
+        glVertex2f(self.x + self.size, self.y + self.size)
+        glVertex2f(self.x, self.y + self.size)
+        glEnd()
+        
+        # Draw bin icon (trash can)
+        glColor3f(1, 1, 1)
+        glLineWidth(4)
+        cx, cy = self.x + self.size // 2, self.y + self.size // 2
+        
+        # Bin body
+        glBegin(GL_LINE_LOOP)
+        glVertex2f(cx - 25, cy - 15)
+        glVertex2f(cx + 25, cy - 15)
+        glVertex2f(cx + 20, cy + 25)
+        glVertex2f(cx - 20, cy + 25)
+        glEnd()
+        
+        # Bin lid
+        glBegin(GL_LINES)
+        glVertex2f(cx - 30, cy - 15)
+        glVertex2f(cx + 30, cy - 15)
+        glVertex2f(cx - 5, cy - 25)
+        glVertex2f(cx + 5, cy - 25)
+        glVertex2f(cx - 5, cy - 25)
+        glVertex2f(cx - 5, cy - 15)
+        glVertex2f(cx + 5, cy - 25)
+        glVertex2f(cx + 5, cy - 15)
+        glEnd()
+        
+        glEnable(GL_DEPTH_TEST)
+        
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+# ==========================================
+# MAIN APPLICATION
+# ==========================================
+class JarvisAR:
+    def __init__(self):
+        pygame.init()
+        self.display = (WINDOW_WIDTH, WINDOW_HEIGHT)
+        pygame.display.set_mode(self.display, DOUBLEBUF | OPENGL)
+        pygame.display.set_caption("🤖 Jarvis AR - 3D Model Processor")
+        
+        # Camera
+        self.cap = cv2.VideoCapture(0)
+        self.cap.set(3, CAP_WIDTH)
+        self.cap.set(4, CAP_HEIGHT)
+        
+        # Hand detector
+        self.detector = HandGestureDetector()
+        
+        # OpenGL setup
+        glEnable(GL_DEPTH_TEST)
+        glEnable(GL_BLEND)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        gluPerspective(45, (WINDOW_WIDTH / WINDOW_HEIGHT), 0.1, 50.0)
+        
+        # Models
+        self.models = []
+        self.active_model_idx = 0
+        
+        # UI
+        self.recycle_bin = RecycleBin(WINDOW_WIDTH - 100, 20)
+        
+        # State
+        self.clock = pygame.time.Clock()
+        self.running = True
+        self.last_gesture = None
+        self.gesture_data = {}
+        self.current_gesture_display = ""
+        self.delete_cooldown = 0
+        
+        # Smooth movement
+        self.target_x, self.target_y = 0, 0
+        self.cur_x, self.cur_y = 0, 0
+        
+        # Font for UI (pygame font)
+        pygame.font.init()
+        self.font = pygame.font.SysFont('Arial', 24, bold=True)
+        self.small_font = pygame.font.SysFont('Arial', 18)
+        
+    def load_file(self):
+        """Open file dialog and load 3D/2D file"""
+        root = Tk()
+        root.withdraw()
+        file_path = filedialog.askopenfilename(
+            title="Select 3D or 2D file",
+            filetypes=[
+                ("All Supported", "*.obj *.stl *.ply *.glb *.gltf *.png *.jpg"),
+                ("3D Models", "*.obj *.stl *.ply *.glb *.gltf"),
+                ("Images", "*.png *.jpg *.jpeg *.bmp"),
+                ("All Files", "*.*")
+            ]
+        )
+        root.destroy()
+        
+        if file_path:
+            print(f"📂 Loading: {file_path}")
+            glb_path = FileConverter.convert_to_glb(file_path)
+            if glb_path:
+                model = Model3D(glb_path)
+                if model.mesh:
+                    self.models.append(model)
+                    self.active_model_idx = len(self.models) - 1
+                    print(f"✓ Loaded model with {model.info['vertices']} vertices")
+                    print(f"  Faces: {model.info['faces']}, Edges: {model.info['edges']}")
+                    print(f"  Watertight: {model.info['is_watertight']}")
+    
+    def handle_gestures(self, gesture, data):
+        """Process hand gestures with improved controls"""
+        if not self.models:
+            return
+        
+        model = self.models[self.active_model_idx]
+        
+        # Map screen coordinates to world coordinates
+        norm_x = (data.get('x', CAP_WIDTH // 2) - CAP_WIDTH / 2) / (CAP_WIDTH / 2)
+        norm_y = -(data.get('y', CAP_HEIGHT // 2) - CAP_HEIGHT / 2) / (CAP_HEIGHT / 2)
+        self.target_x = norm_x * 3.5
+        self.target_y = norm_y * 2.5
+        
+        if gesture == "PINCH":
+            # Zoom with pinch - based on distance between fingers
+            distance = data.get('distance', 35)
+            # Map distance (20-50) to scale (0.3-3.0)
+            target_scale = max(0.3, min(3.0, 0.5 + (distance - 20) / 30.0 * 2.5))
+            model.scale = target_scale
+            self.current_gesture_display = f"PINCH - Zoom: {model.scale:.2f}x"
+            
+        elif gesture == "GRAB":
+            # Rotate with grab - continuous rotation
+            model.rotation[0] += 2
+            model.rotation[1] += 3
+            self.current_gesture_display = "GRAB - Rotating"
+            
+        elif gesture == "OPEN_PALM":
+            # Reset position
+            model.position = [0, 0, -5]
+            model.rotation = [0, 0, 0]
+            model.scale = 1.0
+            self.current_gesture_display = "OPEN PALM - Reset"
+            
+        elif gesture == "POINT":
+            # Map hand position to screen coordinates
+            hand_screen_x = int((data.get('x', CAP_WIDTH // 2) / CAP_WIDTH) * WINDOW_WIDTH)
+            hand_screen_y = int((data.get('y', CAP_HEIGHT // 2) / CAP_HEIGHT) * WINDOW_HEIGHT)
+            
+            # Check if pointing at recycle bin
+            if self.recycle_bin.check_hover(hand_screen_x, hand_screen_y):
+                # Delete current model
+                if len(self.models) > 0 and not self.delete_cooldown:
+                    deleted_model = self.models.pop(self.active_model_idx)
+                    self.recycle_bin.add_item(deleted_model.path)
+                    self.active_model_idx = max(0, len(self.models) - 1)
+                    self.delete_cooldown = 30  # 1 second cooldown
+                    self.current_gesture_display = "🗑️ DELETED!"
+                else:
+                    self.current_gesture_display = "🗑️ Point at Bin - HOVER"
+            else:
+                self.current_gesture_display = "👆 POINT - Move to Bin"
+        
+        elif gesture == "MOVE":
+            self.current_gesture_display = "👉 MOVE - Positioning"
+    
+    def render_camera_background(self, frame):
+        """Render camera feed as background"""
+        frame = cv2.flip(frame, 0)
+        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        
+        tex_id = glGenTextures(1)
+        glBindTexture(GL_TEXTURE_2D, tex_id)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, CAP_WIDTH, CAP_HEIGHT, 
+                     0, GL_RGB, GL_UNSIGNED_BYTE, frame.tobytes())
+        
+        glDisable(GL_DEPTH_TEST)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        glOrtho(0, WINDOW_WIDTH, 0, WINDOW_HEIGHT, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        
+        glEnable(GL_TEXTURE_2D)
+        glBindTexture(GL_TEXTURE_2D, tex_id)
+        glColor3f(1, 1, 1)
+        
+        glBegin(GL_QUADS)
+        glTexCoord2f(0, 0); glVertex2f(0, 0)
+        glTexCoord2f(1, 0); glVertex2f(WINDOW_WIDTH, 0)
+        glTexCoord2f(1, 1); glVertex2f(WINDOW_WIDTH, WINDOW_HEIGHT)
+        glTexCoord2f(0, 1); glVertex2f(0, WINDOW_HEIGHT)
+        glEnd()
+        
+        glDisable(GL_TEXTURE_2D)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+        glEnable(GL_DEPTH_TEST)
+        
+        glDeleteTextures([tex_id])
+    
+    def run(self):
+        """Main application loop"""
+        print("\n🤖 JARVIS AR CONTROLS:")
+        print("  👆 POINT - Select/Delete (point at bin)")
+        print("  🤏 PINCH - Zoom in/out")
+        print("  ✊ GRAB - Rotate model")
+        print("  ✋ OPEN PALM - Reset position")
+        print("  ⌨️  SPACE - Load new file")
+        print("  ⌨️  TAB - Switch between models")
+        print("  ⌨️  F - Toggle fullscreen")
+        print("  ⌨️  ESC - Exit\n")
+        
+        while self.running:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_SPACE:
+                        self.load_file()
+                    elif event.key == pygame.K_TAB and self.models:
+                        self.active_model_idx = (self.active_model_idx + 1) % len(self.models)
+                    elif event.key == pygame.K_f:
+                        pygame.display.toggle_fullscreen()
+                    elif event.key == pygame.K_ESCAPE:
+                        self.running = False
+            
+            # Read camera
+            success, frame = self.cap.read()
+            if not success:
+                continue
+            
+            frame = cv2.flip(frame, 1)
+            
+            # Detect gestures
+            self.detector.find_hands(frame)
+            gesture, data = self.detector.get_gesture(CAP_WIDTH, CAP_HEIGHT)
+            
+            if gesture:
+                self.handle_gestures(gesture, data)
+                self.last_gesture = gesture
+                self.gesture_data = data
+            
+            # Smooth movement
+            alpha = 0.15
+            self.cur_x += (self.target_x - self.cur_x) * alpha
+            self.cur_y += (self.target_y - self.cur_y) * alpha
+            
+            # Render
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+            
+            # Background
+            self.render_camera_background(frame)
+            
+            # 3D Models
+            if self.models:
+                model = self.models[self.active_model_idx]
+                # Update position smoothly
+                model.position[0] = self.cur_x
+                model.position[1] = self.cur_y
+                # Only auto-rotate if not being grabbed
+                if gesture != "GRAB" and gesture != "PINCH":
+                    model.rotation[1] += 0.3  # Slow auto-rotate
+                model.render()
+            
+            # UI Overlay
+            self.recycle_bin.render_2d()
+            self.render_ui_overlay()
+            
+            # Update cooldowns
+            if self.delete_cooldown > 0:
+                self.delete_cooldown -= 1
+            
+            pygame.display.flip()
+            self.clock.tick(30)
+        
+        self.cleanup()
+    
+    def render_ui_overlay(self):
+        """Render UI overlay with gesture info and instructions"""
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        glOrtho(0, WINDOW_WIDTH, WINDOW_HEIGHT, 0, -1, 1)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+        
+        glDisable(GL_DEPTH_TEST)
+        
+        # Top bar background
+        glColor4f(0.0, 0.0, 0.0, 0.7)
+        glBegin(GL_QUADS)
+        glVertex2f(0, 0)
+        glVertex2f(WINDOW_WIDTH, 0)
+        glVertex2f(WINDOW_WIDTH, 60)
+        glVertex2f(0, 60)
+        glEnd()
+        
+        # Bottom bar background
+        glColor4f(0.0, 0.0, 0.0, 0.7)
+        glBegin(GL_QUADS)
+        glVertex2f(0, WINDOW_HEIGHT - 80)
+        glVertex2f(WINDOW_WIDTH, WINDOW_HEIGHT - 80)
+        glVertex2f(WINDOW_WIDTH, WINDOW_HEIGHT)
+        glVertex2f(0, WINDOW_HEIGHT)
+        glEnd()
+        
+        # Current gesture indicator (left side)
+        if self.last_gesture:
+            glColor4f(0.0, 0.8, 1.0, 0.8)
+            glBegin(GL_QUADS)
+            glVertex2f(10, 10)
+            glVertex2f(300, 10)
+            glVertex2f(300, 50)
+            glVertex2f(10, 50)
+            glEnd()
+            
+            # Border
+            glColor3f(0.0, 1.0, 1.0)
+            glLineWidth(2)
+            glBegin(GL_LINE_LOOP)
+            glVertex2f(10, 10)
+            glVertex2f(300, 10)
+            glVertex2f(300, 50)
+            glVertex2f(10, 50)
+            glEnd()
+        
+        # Model info (right side top)
+        if self.models:
+            model = self.models[self.active_model_idx]
+            glColor4f(0.0, 0.5, 0.6, 0.8)
+            glBegin(GL_QUADS)
+            glVertex2f(WINDOW_WIDTH - 310, 10)
+            glVertex2f(WINDOW_WIDTH - 10, 10)
+            glVertex2f(WINDOW_WIDTH - 10, 50)
+            glVertex2f(WINDOW_WIDTH - 310, 50)
+            glEnd()
+            
+            glColor3f(0.0, 1.0, 1.0)
+            glLineWidth(2)
+            glBegin(GL_LINE_LOOP)
+            glVertex2f(WINDOW_WIDTH - 310, 10)
+            glVertex2f(WINDOW_WIDTH - 10, 10)
+            glVertex2f(WINDOW_WIDTH - 10, 50)
+            glVertex2f(WINDOW_WIDTH - 310, 50)
+            glEnd()
+        
+        # Instructions panel (bottom)
+        glColor4f(0.0, 0.3, 0.4, 0.9)
+        glBegin(GL_QUADS)
+        glVertex2f(10, WINDOW_HEIGHT - 70)
+        glVertex2f(WINDOW_WIDTH - 10, WINDOW_HEIGHT - 70)
+        glVertex2f(WINDOW_WIDTH - 10, WINDOW_HEIGHT - 10)
+        glVertex2f(10, WINDOW_HEIGHT - 10)
+        glEnd()
+        
+        glColor3f(0.0, 1.0, 1.0)
+        glLineWidth(2)
+        glBegin(GL_LINE_LOOP)
+        glVertex2f(10, WINDOW_HEIGHT - 70)
+        glVertex2f(WINDOW_WIDTH - 10, WINDOW_HEIGHT - 70)
+        glVertex2f(WINDOW_WIDTH - 10, WINDOW_HEIGHT - 10)
+        glVertex2f(10, WINDOW_HEIGHT - 10)
+        glEnd()
+        
+        glEnable(GL_DEPTH_TEST)
+        
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+        
+        # Render text using pygame
+        self.render_text_overlay()
+    
+    def render_text_overlay(self):
+        """Render text information"""
+        # Create a surface for text
+        texts = []
+        
+        # Current gesture
+        if self.last_gesture:
+            gesture_text = self.font.render(f"🖐️ {self.current_gesture_display}", True, (255, 255, 255))
+            texts.append((gesture_text, (20, 20)))
+        
+        # Model info
+        if self.models:
+            model = self.models[self.active_model_idx]
+            model_name = Path(model.path).stem
+            model_text = self.font.render(f"Model: {model_name} ({self.active_model_idx + 1}/{len(self.models)})", True, (255, 255, 255))
+            texts.append((model_text, (WINDOW_WIDTH - 300, 20)))
+            
+            # Scale info
+            scale_text = self.small_font.render(f"Scale: {model.scale:.2f}x", True, (200, 200, 200))
+            texts.append((scale_text, (WINDOW_WIDTH - 300, 45)))
+        
+        # Instructions
+        if not self.models:
+            inst_text = self.font.render("Press SPACE to load a 3D model", True, (0, 255, 255))
+            texts.append((inst_text, (20, WINDOW_HEIGHT - 50)))
+        else:
+            inst_text = self.small_font.render("🤏 Pinch=Zoom | ✊ Fist=Rotate | ✋ Palm=Reset | 👆 Point at Bin=Delete | SPACE=Load", True, (0, 255, 255))
+            texts.append((inst_text, (20, WINDOW_HEIGHT - 45)))
+        
+        # Render all text
+        for text_surface, pos in texts:
+            text_data = pygame.image.tostring(text_surface, "RGBA", True)
+            glWindowPos2d(*pos)
+            glDrawPixels(text_surface.get_width(), text_surface.get_height(),
+                        GL_RGBA, GL_UNSIGNED_BYTE, text_data)
+    
+    def cleanup(self):
+        """Clean up resources"""
+        self.cap.release()
+        pygame.quit()
+
+# ==========================================
+# ENTRY POINT
+# ==========================================
+if __name__ == "__main__":
+    print("🚀 Starting Jarvis AR System...")
+    app = JarvisAR()
+    app.run()
